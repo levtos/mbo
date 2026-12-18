@@ -1,0 +1,16 @@
+{
+  "domain": "mbo",
+  "name": "MBO",
+  "codeowners": [
+    "@levtos-codex"
+  ],
+  "config_flow": true,
+  "documentation": "https://github.com/Levtos/mbo",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/Levtos/mbo/issues",
+  "requirements": [
+    "icalendar==6.3.1",
+    "recurring-ical-events==3.10.3"
+  ],
+  "version": "0.1.0b1"
+}
