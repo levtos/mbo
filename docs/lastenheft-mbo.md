@@ -1,6 +1,6 @@
 # Lastenheft MBO (Mailbox.org → Home Assistant)
 
-> Stand 18.12.2026 · Status: **Entwurf, Prüfrunde 1 (ChatGPT) eingearbeitet** · Projektname **MBO**, Repo `Levtos/mbo`, Domain `mbo` · Review: [#1](https://github.com/Levtos/mbo/issues/1)
+> Stand 18.12.2026 · Status: **Final, zur Freigabe durch Benni** (Prüfrunde 1 abgeschlossen, Entscheidungen A1–A3 getroffen) · Projektname **MBO**, Repo `Levtos/mbo`, Domain `mbo` · Review: [#1](https://github.com/Levtos/mbo/issues/1)
 > Prisma-Bezug: [ADR 0013](https://github.com/Levtos/prisma/blob/main/docs/adr/0013-calendar-cache.md) (Kalender als Quelle, Cache, Gültigkeit, Unknown), Lastenheft Somnus §4 (Musterliste Urlaub/Krank, prisma#286)
 
 ## 1. Einordnung und Ziel
@@ -54,7 +54,7 @@ Prisma vergibt bei jeder erfolgreichen Abfrage eine eigene Frist (`max_age_s`, V
 
 - MBO-Frist endet um `letzter erfolgreicher Serverabruf + A1`. Ab dann antwortet MBO mit Fehler `stale`.
 - Prisma hält danach seinen Bestand höchstens noch `max_age_s` und meldet dann `unknown/input_stale`.
-- **Gesamtschranke:** Die Termine, mit denen Prisma rechnet, sind höchstens `A1 + max_age_s` alt (Standard 24 h + 1 h = 25 h). Es gibt keine endlose Verlängerung.
+- **Gesamtschranke:** Die Termine, mit denen Prisma rechnet, sind höchstens `A1 + max_age_s` alt (Standard 24 h + 1 h = 25 h). Es gibt keine endlose Verlängerung. Verbindlich (A1): In der Prisma-Verknüpfung ist `max_age_s` höchstens 3600.
 
 Das geht ohne Änderung am Prisma-Adapter. Damit die echte Datenlage sichtbar bleibt, zeigt MBO je Kalender „Zuletzt erfolgreich vom Server gelesen“ und „Gültig bis“ (F7). Ein Zwischenspeicher-Treffer setzt keinen dieser Zeitpunkte neu.
 
@@ -148,6 +148,7 @@ Zwischenspeicher-Treffer verlängern nie die Gültigkeit. Nur ein erfolgreicher 
 | E3 | Kontakte und Adressbücher (CardDAV) | Discovery-Code aus T1 wiederverwendbar |
 | E4 | Aufgaben und Erinnerungen (VTODO) | ICS-Parser aus T1 wiederverwendbar |
 | E5 | Anbindung einer künftigen Benachrichtigungslösung (z. B. Kaleido-Benachrichtigungsmodul) | keine; Entscheidung später |
+| E6 | Nextcloud als Ausweichquelle (Benni testet die Synchronisation Mailbox.org ↔ Nextcloud). Ob und wie Prisma zwischen Quellen wählt, wird erst nach erfolgreichem Test entschieden. Kein Bestandteil und kein Blocker von V1. | Die Gültigkeits- und Zustandsregeln aus Kapitel 4 und 6 gelten quellenunabhängig. |
 
 ## 12. Abnahme V1
 
@@ -164,16 +165,27 @@ Zwischenspeicher-Treffer verlängern nie die Gültigkeit. Nur ein erfolgreicher 
 
 ## 14. Entscheidungen
 
-**A1 – Wie lange gelten alte Termine, wenn Mailbox.org ausfällt?** · *offen*
-Nach Ablauf antwortet MBO mit „veraltet“, und Prisma setzt den Kalender spätestens `max_age_s` danach auf „unbekannt“ (4.1). Dann kann Prisma zum Beispiel nicht mehr sicher sagen, ob morgen Urlaub ist.
-- Kurz (z. B. 2 h): neue Einträge wie „Krank“ fallen schneller als fehlend auf, aber schon kurze Ausfälle machen Weckplan und Pre-Sleep unsicher.
-- Lang (z. B. 24 h): kurze Serverstörungen merkst du nicht; ein während des Ausfalls neu eingetragener Termin fehlt so lange.
-- **Empfehlung (Claude und ChatGPT): 24 h als Standard**, je Kalender in der Oberfläche änderbar.
+**A1 – Gültigkeit bei Ausfall von Mailbox.org** · *entschieden (Benni, 18.12.2026)*: **24 h als Standard**, je Kalender in der Oberfläche änderbar. In der Prisma-Verknüpfung ist `max_age_s` höchstens 3600 (1 h). Gesamtschranke damit höchstens 25 h (4.1).
 
 **A2 – Projektname und Repo.** · *entschieden (Benni, 18.12.2026)*: MBO, Repo `Levtos/mbo`, Domain `mbo`.
 
-**A3 – Umstieg.** · *offen, Empfehlung von Claude und ChatGPT gleich*: MBO zusätzlich einrichten und die Prisma-Verknüpfungen von den alten `calendar.*` auf `calendar.mbo_*` umhängen. Die alte CalDAV-/ICS-Einbindung bleibt für einen kurzen, kontrollierten Vergleich (Vorschlag 48 h, gleiche Termine in beiden) aktiv und wird danach entfernt. Kein dauerhafter Parallelbetrieb.
+**A3 – Umstieg** · *entschieden (Benni, 18.12.2026)*: MBO zusätzlich einrichten, Prisma-Verknüpfungen auf `calendar.mbo_*` umhängen (`max_age_s` ≤ 3600). Die alte CalDAV-/ICS-Einbindung bleibt **48 h** zum kontrollierten Vergleich aktiv und wird erst nach erfolgreicher Prüfung und **Freigabe durch Benni** entfernt. Kein dauerhafter Parallelbetrieb.
 
 ## 15. Hinweise ohne Auswirkung auf den Code
 
 - **Geburtstage (Review R08):** Laut Mailbox.org ist der eingebaute Geburtstagskalender virtuell und lässt sich nicht per CalDAV abrufen. Da heute `calendar.geburtstage` in Home Assistant existiert, handelt es sich vermutlich um einen eigenen, normalen Kalender (nicht geprüft). MBO zeigt bei der Einrichtung nur Kalender, die der Server liefert. Fehlt „Geburtstage“ dort, ist es der virtuelle Kalender.
+
+## 16. Umsetzungsplan für Codex (nach Freigabe)
+
+Ein Auftrag, eine Beta `0.1.0b1`, Größe **groß** (neue Integration). Ablauf nach `Levtos/control` `docs/workflow/working-rules.md`: Design-PR → Claude-Review → Go → Arbeitspakete nacheinander bauen → Claude-Review → Release (für Betas gilt das Go als erteilt) → Live-Abnahme durch Benni. Während des Baus keine Testläufe, getestet wird nach AP5.
+
+| Issue | Inhalt | Abhängig von |
+|---|---|---|
+| Auftrag | MBO 0.1.0b1: Design-PR, Steuerung der Arbeitspakete, Release, CHANGELOG, Anleitung für Einrichtung und Umstieg (A3) | Freigabe dieses Lastenhefts |
+| AP1 | Grundgerüst: Struktur, `manifest.json`, HACS, CI (Tests, Lint, Format, Typen), Test-Fixtures (T6) | Design-Go |
+| AP2 | CalDAV-Client, Anmeldung, Discovery, Kalenderauswahl, Optionen, Neu-Authentifizierung, Entfernen, nur lesend (F1, F2, F8, F10, Kapitel 8, T1) | AP1 |
+| AP3 | Abruf und ICS: Zeitraum, Wiederholungen, Normalisierung, Vollständigkeit, Zwischenspeicher, Neustart (F4–F6, F9, K5, K6, K8, T2, T3, T5) | AP2 |
+| AP4 | Kalenderentitäten, `get_events`, Zustände, Gültigkeit von Anfang bis Ende (F3, K1–K4, Kapitel 6, 4.1) | AP3 |
+| AP5 | Fehlerbehandlung, Protokoll, Diagnose-Sensoren, Diagnoseschalter (Kapitel 7, F7, F11, K7) | AP4 |
+
+Jedes Arbeitspaket-Issue enthält Ziel, Ausgangslage, Umfang, „Fertig, wenn …“, Größe und die Pflichttests aus Kapitel 12, die zu ihm gehören. Die Abnahme der Beta umfasst alle Tests aus Kapitel 12.
