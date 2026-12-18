@@ -1,6 +1,6 @@
 # Lastenheft MBO (Mailbox.org → Home Assistant)
 
-> Stand 18.12.2026 · Status: **Final, zur Freigabe durch Benni** (Prüfrunde 1 abgeschlossen, Entscheidungen A1–A3 getroffen) · Projektname **MBO**, Repo `Levtos/mbo`, Domain `mbo` · Review: [#1](https://github.com/Levtos/mbo/issues/1)
+> Stand 18.12.2026 · Status: **Freigegeben (Benni, 18.12.2026)** · Umsetzung: [#2](https://github.com/levtos/mbo/issues/2) · Projektname **MBO**, Repo `Levtos/mbo`, Domain `mbo` · Review: [#1](https://github.com/Levtos/mbo/issues/1)
 > Prisma-Bezug: [ADR 0013](https://github.com/Levtos/prisma/blob/main/docs/adr/0013-calendar-cache.md) (Kalender als Quelle, Cache, Gültigkeit, Unknown), Lastenheft Somnus §4 (Musterliste Urlaub/Krank, prisma#286)
 
 ## 1. Einordnung und Ziel
@@ -54,7 +54,7 @@ Prisma vergibt bei jeder erfolgreichen Abfrage eine eigene Frist (`max_age_s`, V
 
 - MBO-Frist endet um `letzter erfolgreicher Serverabruf + A1`. Ab dann antwortet MBO mit Fehler `stale`.
 - Prisma hält danach seinen Bestand höchstens noch `max_age_s` und meldet dann `unknown/input_stale`.
-- **Gesamtschranke:** Die Termine, mit denen Prisma rechnet, sind höchstens `A1 + max_age_s` alt (Standard 24 h + 1 h = 25 h). Es gibt keine endlose Verlängerung. Verbindlich (A1): In der Prisma-Verknüpfung ist `max_age_s` höchstens 3600.
+- **Gesamtschranke:** Die Termine, mit denen Prisma rechnet, sind höchstens `A1 + max_age_s` alt. Mit der Standardkonfiguration (A1 = 24 h, `max_age_s` = 3600) sind das 25 h; bei individuell geänderter Gültigkeit gilt die Summe `A1 + max_age_s`. Es gibt keine endlose Verlängerung. Verbindlich (A1): In der Prisma-Verknüpfung ist `max_age_s` höchstens 3600.
 
 Das geht ohne Änderung am Prisma-Adapter. Damit die echte Datenlage sichtbar bleibt, zeigt MBO je Kalender „Zuletzt erfolgreich vom Server gelesen“ und „Gültig bis“ (F7). Ein Zwischenspeicher-Treffer setzt keinen dieser Zeitpunkte neu.
 
@@ -134,7 +134,7 @@ Zwischenspeicher-Treffer verlängern nie die Gültigkeit. Nur ein erfolgreicher 
 |---|---|
 | T1 | Eigener schlanker CalDAV-Client mit der `aiohttp`-Sitzung von Home Assistant (Discovery: `current-user-principal` → `calendar-home-set` → Kalender). Bibliotheken nur zum Einlesen: `icalendar`, `recurring-ical-events`. Codex prüft im Design, ob `caldav` als Bibliothek Vorteile bringt; maßgeblich ist volle Kontrolle über Fehler und Protokoll. |
 | T2 | Wiederholungen werden in MBO aufgelöst (clientseitig), nicht mit Server-`expand`. Das ist unabhängig vom Serververhalten und gut testbar. |
-| T3 | Abruf per `calendar-query` mit Zeitbereich. Wenn der Server es unterstützt, `getctag`/`sync-token` als schneller Vorab-Check „nichts geändert“. Ein unveränderter Stand zählt als erfolgreicher Abruf, weil der Server ihn bestätigt hat. |
+| T3 | Abruf per `calendar-query` mit Zeitbereich. Wenn der Server es unterstützt, `getctag`/`sync-token` als schneller Vorab-Check „nichts geändert“. Ein unveränderter Stand zählt als erfolgreicher Abruf, weil der Server ihn bestätigt hat. **Ein unveränderter `getctag`/`sync-token` bestätigt ausschließlich den bereits abgerufenen Zeitraum.** Wird die zeitliche Abdeckung erweitert (größerer Zeitraum, Tageswechsel verschiebt das Fenster), ist für den neuen Teil ein tatsächlicher Serverabruf nötig. |
 | T4 | Ein Koordinator je Konto, Kalender als Unterobjekte. Spätere Dienste (Mail, Kontakte) kommen als eigene Module unter demselben Konto dazu (Kapitel 11). |
 | T5 | Zwischenspeicher über den Store von Home Assistant, atomar geschrieben, mit Abrufzeit und Gültigkeit je Kalender. |
 | T6 | Synthetische Testdaten (ICS-Fixtures) für alle Fälle aus Kapitel 12. Keine echten Termine im Repo. |
@@ -165,7 +165,7 @@ Zwischenspeicher-Treffer verlängern nie die Gültigkeit. Nur ein erfolgreicher 
 
 ## 14. Entscheidungen
 
-**A1 – Gültigkeit bei Ausfall von Mailbox.org** · *entschieden (Benni, 18.12.2026)*: **24 h als Standard**, je Kalender in der Oberfläche änderbar. In der Prisma-Verknüpfung ist `max_age_s` höchstens 3600 (1 h). Gesamtschranke damit höchstens 25 h (4.1).
+**A1 – Gültigkeit bei Ausfall von Mailbox.org** · *entschieden (Benni, 18.12.2026)*: **24 h als Standard**, je Kalender in der Oberfläche änderbar. In der Prisma-Verknüpfung ist `max_age_s` höchstens 3600 (1 h). Gesamtschranke in der Standardkonfiguration höchstens 25 h; bei individuell geänderter Gültigkeit `A1 + max_age_s` (4.1).
 
 **A2 – Projektname und Repo.** · *entschieden (Benni, 18.12.2026)*: MBO, Repo `Levtos/mbo`, Domain `mbo`.
 
