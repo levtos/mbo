@@ -36,6 +36,38 @@ def normalize_events(response, key, start, end, zone):
     return result
 
 
+@pytest.mark.parametrize(("age", "elapsed"), [(24, 25), (2, 3)])
+async def test_expired_after_restart(hass, clock, age, elapsed):
+    account = SimpleNamespace(
+        clock=lambda: clock[0],
+        entry=SimpleNamespace(entry_id="restart"),
+        auth=False,
+        hass=hass,
+    )
+    s = clock[0]
+    original = Calendar(account, "key", {"name": "Example"})
+    saved = Snapshot(
+        s,
+        s + timedelta(days=3),
+        s,
+        s + timedelta(hours=24),
+        None,
+        (),
+        str(original.zone),
+    )
+    await original.cache.save(saved)
+    clock[0] += timedelta(hours=elapsed)
+    restored = Calendar(account, "key", {"name": "Example", "age": age})
+    await restored.restore()
+    assert restored.snapshot.server_read_at == s
+    assert restored.snapshot.valid_until == s + timedelta(hours=age)
+    assert restored.state() == "stale"
+    entity = MboCalendar(account, restored)
+    assert not entity.available
+    with pytest.raises(HomeAssistantError, match="stale"):
+        await entity.async_get_events(hass, s, s + timedelta(hours=1))
+
+
 async def test_boundary(clock):
     hass = MagicMock()
     hass.config.time_zone = "UTC"

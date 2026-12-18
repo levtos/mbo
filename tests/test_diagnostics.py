@@ -28,6 +28,36 @@ def test_backoff():
         ]
 
 
+def test_extended_outage():
+    attempt = 0
+    delays = []
+    for _ in range(5):
+        delay, attempt = delay_for(failure(503, False), attempt, 900)
+        delays.append(delay)
+    assert delays == [5, 30, 120, 900, 900]
+    assert delay_for(Failure("internal_error"), attempt, 900) == (900, 3)
+    assert delay_for(failure(503, False, "1200"), attempt, 900) == (1200, 3)
+
+
+async def test_unexpected_error(account, caplog):
+    caplog.set_level(logging.DEBUG, logger="custom_components.mbo")
+    c = account.calendars["one"]
+    old = c.snapshot
+    with patch(
+        "custom_components.mbo.coordinator.fetch",
+        side_effect=KeyError("private payload"),
+    ):
+        await c.refresh()
+    assert c.error["code"] == "internal_error"
+    assert c.snapshot is old and c.state() == "degraded"
+    assert "private payload" not in caplog.text and "internal_error" in caplog.text
+    assert all(record.exc_info is None for record in caplog.records)
+    with patch("custom_components.mbo.coordinator.fetch", return_value=old):
+        c.attempt = 3
+        await c.refresh()
+    assert c.attempt == 0 and c.error is None
+
+
 def test_messages(caplog, clock):
     caplog.set_level(logging.DEBUG, logger="custom_components.mbo")
     m = Messages()

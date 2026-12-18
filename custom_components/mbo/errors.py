@@ -3,8 +3,6 @@
 import logging
 from datetime import timedelta
 
-from homeassistant.helpers import issue_registry as ir
-
 from .const import DOMAIN
 
 LOGGER = logging.getLogger(__package__)
@@ -20,13 +18,15 @@ RETRY = {
 
 def delay_for(exc, attempt, normal):
     if exc.code not in RETRY:
-        return normal, 0
+        return normal, attempt
     if attempt >= 3:
-        return max(normal, exc.delay or 0), 0
+        return max(normal, exc.delay or 0), 3
     return exc.delay or (5, 30, 120)[attempt], attempt + 1
 
 
 def repair(cal, code=None):
+    from homeassistant.helpers import issue_registry as ir
+
     account = cal.account
     key = account.entry.entry_id + "_" + cal.key
     if code:

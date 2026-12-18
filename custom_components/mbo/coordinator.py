@@ -1,6 +1,7 @@
 """One account, independent calendar refresh tasks and deadlines."""
 
 import asyncio
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -13,6 +14,21 @@ from .store import Cache
 
 def now():
     return datetime.now(UTC)
+
+
+@contextmanager
+def sanitized_errors():
+    """Only propagate safe failure codes across the refresh boundary."""
+    try:
+        yield
+    except Failure:
+        raise
+    except TimeoutError:
+        raise Failure("timeout") from None
+    except ValueError, OSError, RuntimeError:
+        raise Failure("storage_error") from None
+    except Exception as error:
+        raise Failure("internal_error") from error
 
 
 class Account:
@@ -165,65 +181,60 @@ class Calendar:
             )
         return self.task
 
+    async def _read_and_publish(self):
+        a = self.account
+        if self.blocked == "calendar_unreadable":
+            raise Failure(self.blocked)
+        try:
+            snap = await fetch(
+                a.client,
+                self.settings,
+                None if self.blocked else self.snapshot,
+                self.zone,
+                a.clock,
+                a.worker,
+            )
+        except Failure as missing:
+            if missing.code != "calendar_missing":
+                raise
+            self.blocked = missing.code
+            a.notify()
+            found = await a.discover()
+            if self.key not in found or found[self.key]["url"] == self.settings["url"]:
+                raise
+            self.settings.update(found[self.key])
+            self.zone = await a.worker(
+                calendar_zone,
+                self.settings.get("zone"),
+                ZoneInfo(a.hass.config.time_zone),
+            )
+            snap = await fetch(
+                a.client, self.settings, None, self.zone, a.clock, a.worker
+            )
+        if a.auth or a.stopped:
+            return
+        await self.cache.save(snap)
+        self.snapshot = snap
+        self.blocked = self.error = None
+        self.arm_expiry()
+        self.attempt = 0
+        self.next_try = 0.0
+        self.reachable = True
+        self.messages.success()
+        repair(self)
+        if a.verbose():
+            for event in snap.events:
+                if not a.verbose():
+                    break
+                LOGGER.debug("MBO %r %r", event.summary, event.location)
+
     async def refresh(self):
         a = self.account
         delay = self.settings.get("interval", 15) * 60
         try:
-            if self.blocked == "calendar_unreadable":
-                raise Failure(self.blocked)
-            try:
-                snap = await fetch(
-                    a.client,
-                    self.settings,
-                    None if self.blocked else self.snapshot,
-                    self.zone,
-                    a.clock,
-                    a.worker,
-                )
-            except Failure as missing:
-                if missing.code != "calendar_missing":
-                    raise
-                self.blocked = missing.code
-                a.notify()
-                found = await a.discover()
-                if (
-                    self.key not in found
-                    or found[self.key]["url"] == self.settings["url"]
-                ):
-                    raise
-                self.settings.update(found[self.key])
-                self.zone = await a.worker(
-                    calendar_zone,
-                    self.settings.get("zone"),
-                    ZoneInfo(a.hass.config.time_zone),
-                )
-                snap = await fetch(
-                    a.client, self.settings, None, self.zone, a.clock, a.worker
-                )
-            if a.auth or a.stopped:
-                return
-            await self.cache.save(snap)
-            self.snapshot = snap
-            self.blocked = self.error = None
-            self.arm_expiry()
-            self.attempt = 0
-            self.next_try = 0.0
-            self.reachable = True
-            self.messages.success()
-            repair(self)
-            if a.verbose():
-                for event in snap.events:
-                    if not a.verbose():
-                        break
-                    LOGGER.debug("MBO %r %r", event.summary, event.location)
-        except (Failure, TimeoutError, ValueError, OSError, RuntimeError) as error:
-            exc = (
-                error
-                if isinstance(error, Failure)
-                else Failure(
-                    "timeout" if isinstance(error, TimeoutError) else "storage_error"
-                )
-            )
+            with sanitized_errors():
+                await self._read_and_publish()
+        except Failure as exc:
             self.reachable = exc.status is not None or exc.code in (
                 "event_unreadable",
                 "calendar_unreadable",
@@ -248,9 +259,10 @@ class Calendar:
             )
             if exc.code != "storage_error":
                 try:
-                    await self.cache.save(self.snapshot, self.blocked, self.error)
-                except Failure, OSError, ValueError, RuntimeError:
-                    self.messages.failed(a.clock(), Failure("storage_error"))
+                    with sanitized_errors():
+                        await self.cache.save(self.snapshot, self.blocked, self.error)
+                except Failure as save_error:
+                    self.messages.failed(a.clock(), save_error)
         finally:
             if not a.stopped and not a.auth:
                 if self.timer:
