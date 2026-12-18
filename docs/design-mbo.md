@@ -20,6 +20,8 @@ Auf main liegt bisher nur das freigegebene Lastenheft. MBO soll je ausgewähltem
 
 Die Bibliothek caldav würde Discovery und DAV-Objekte bereitstellen. Für drei Leseoperationen überwiegt der Aufwand, ihre Methoden, Fehlertexte, Weiterleitungen und Wiederholungen zusätzlich zu kontrollieren. Daher nutzt dav.py die aiohttp-Sitzung von HA mit fester Basis https://dav.mailbox.org, aktiver Zertifikatsprüfung und ohne automatische Redirects. Nur PROPFIND, REPORT und GET sind aufrufbar. Vor jeder Anfrage aufgelöste Ziele auf gleiche HTTPS-Origin ohne eingebettete Zugangsdaten prüfen. Anmeldedaten bleiben ausschließlich im Config Entry. Die Einrichtung empfiehlt ein Anwendungspasswort nur für CalDAV.
 
+D2 erlaubt 301, 302, 307 und 308 nur innerhalb derselben HTTPS-Origin ohne Zugangsdaten. Methode und Body bleiben für maximal drei manuelle Sprünge erhalten. Ein unsicheres Ziel oder ein vierter Sprung führt vor einer weiteren Anfrage zu `network_error`.
+
 PROPFIND ermittelt current-user-principal, dann calendar-home-set und dessen Kalender mit VEVENT-Unterstützung. Bei Einrichtung, in den Optionen und nach 404 neu ermitteln. Neue und fehlende Kalender anzeigen, nur explizite Auswahl übernehmen. Registry-ID aus Konto-Namensraum und stabiler Serverkennung bilden, HA schlägt `calendar.mbo_<kalender>` vor. Anzeigename und aktuelle Adresse separat halten. Bei fehlender dauerhafter Kennung die kanonische Ressourcenadresse als Ersatzkennung verwenden. Bei Adresswechsel nur mit eindeutig gleicher dauerhafter Kennung automatisch zuordnen. Sonst Reparatur anbieten. Gleiche Namen reichen nie als Beleg.
 
 Abwahl sperrt den Kalender, verwirft ausstehende Ergebnisse per Generationsnummer, beendet Tasks und entfernt dessen Entitäten und Store. Andere Kalender und Zugangsdaten bleiben erhalten. Erst das Entfernen des Kontos löscht alle zugehörigen Stores und den Entry. Einfaches Entladen erhält die Daten.
@@ -57,7 +59,7 @@ Unter der Kalendersperre Generation erneut prüfen, den vollständigen Kandidate
 | Erfolgreich und keine Termine im Bestand | leer | Gültige leere Liste |
 | Sonst gültig | aktuell | Alle passenden Termine, bei keiner Überschneidung leere Liste |
 
-Eine erfolgreiche Bestätigung löscht die aktive Störung. Nach einem Ressourcenwechsel erst einen vollständigen neuen Abruf veröffentlichen. Ein Timer aktualisiert den Zustand bei Ablauf. Jede Anfrage prüft die Frist zusätzlich direkt vor Rückgabe. Veraltete Termine auch aus der aktuellen Entitätsanzeige entfernen.
+Eine erfolgreiche Bestätigung löscht die aktive Störung. Nach einem Ressourcenwechsel erst einen vollständigen neuen Abruf veröffentlichen. Ein Timer aktualisiert den Zustand bei Ablauf. Jede Anfrage prüft die Frist zusätzlich direkt vor Rückgabe. Veraltete Termine auch aus der aktuellen Entitätsanzeige entfernen. D1 setzt die Kalenderentität ab `valid_until` auf `unavailable`. Der Sensor unterscheidet weiterhin veraltet von nicht verfügbar. Der Kalenderleser meldet `stale`.
 
 HA liefert je Entität events mit summary, start, end und optional location. Zeitpunkte tragen einen Offset, Daten bleiben YYYY-MM-DD. Keine stillen Kürzungen an Prismas Grenzen. Die Testfixture bildet normalize_events einschließlich fehlendem Schlüssel, Multimenge, Zeitformen, Überschneidung und Grenzen von 1.000 Terminen und 1 MiB je 31-Tage-Fenster nach.
 

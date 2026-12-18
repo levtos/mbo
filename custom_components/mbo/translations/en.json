@@ -1,0 +1,118 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "MBO",
+        "description": "Use a CalDAV-only app password.",
+        "data": {
+          "username": "Mailbox.org address",
+          "password": "Password"
+        }
+      },
+      "select": {
+        "title": "Select your calendars",
+        "data": {
+          "calendars": "Calendars"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Sign in again",
+        "description": "Use a CalDAV-only app password.",
+        "data": {
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Connection failed.",
+      "invalid_auth": "Check your credentials.",
+      "no_calendars": "No calendars found."
+    },
+    "abort": {
+      "already_configured": "Account already configured.",
+      "reauth_successful": "Signed in again."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "description": "Plus means new, minus means missing.",
+        "data": {
+          "calendars": "Calendars"
+        }
+      },
+      "settings": {
+        "description": "{calendar}",
+        "data": {
+          "past": "Months back",
+          "future": "Months ahead",
+          "interval": "Refresh interval (minutes)",
+          "age": "Valid for (hours)"
+        }
+      }
+    },
+    "abort": {
+      "cannot_connect": "Connection failed."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "status": {
+        "state": {
+          "current": "Current",
+          "empty": "Empty",
+          "degraded": "Current, refresh failed",
+          "stale": "Stale",
+          "unavailable": "Unavailable"
+        },
+        "state_attributes": {
+          "server_read_at": {
+            "name": "Last server read"
+          },
+          "valid_until": {
+            "name": "Valid until"
+          },
+          "covered_until": {
+            "name": "Covered until"
+          },
+          "event_count": {
+            "name": "Events"
+          },
+          "warning_count": {
+            "name": "Warnings"
+          },
+          "last_error": {
+            "name": "Last error"
+          },
+          "error_at": {
+            "name": "Error time"
+          },
+          "error_uid": {
+            "name": "Affected UID"
+          },
+          "error_date": {
+            "name": "Affected date"
+          }
+        }
+      },
+      "connection": {
+        "state": {
+          "connected": "Connected",
+          "disconnected": "Disconnected",
+          "auth_required": "Sign in again",
+          "pending": "Checking connection"
+        }
+      }
+    }
+  },
+  "issues": {
+    "calendar_missing": {
+      "title": "Calendar missing",
+      "description": "Check the calendar selection in MBO options."
+    },
+    "calendar_forbidden": {
+      "title": "Calendar access denied",
+      "description": "Check read permissions at Mailbox.org."
+    }
+  }
+}
