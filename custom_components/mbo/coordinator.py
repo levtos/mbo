@@ -1,0 +1,90 @@
+"""One account, independent calendar refresh tasks and deadlines."""
+import asyncio
+from datetime import UTC,datetime
+from zoneinfo import ZoneInfo
+from .dav import Client,Failure
+from .fetch import Worker,fetch
+from .parsing import calendar_zone
+from .store import Cache
+
+def now():
+    return datetime.now(UTC)
+
+class Account:
+    def __init__(self,hass,entry,session):
+        self.hass,self.entry=hass,entry
+        self.client=Client(session,entry.data["username"],entry.data["password"])
+        self.worker=Worker()
+        self.calendars={key:Calendar(self,key,settings) for key,settings in entry.options["calendars"].items()}
+        self.listeners=set()
+        self.stopped=False
+        self.auth=False
+        self.clock=now
+
+    def notify(self):
+        for callback in list(self.listeners): callback()
+
+    async def restore(self):
+        for cal in self.calendars.values(): await cal.restore()
+
+    async def close(self):
+        self.stopped=True
+        tasks=[]
+        for cal in self.calendars.values():
+            cal.cancel_timers()
+            if cal.task and not cal.task.done():
+                cal.task.cancel()
+                tasks.append(cal.task)
+        await asyncio.gather(*tasks,return_exceptions=True)
+
+class Calendar:
+    def __init__(self,account,key,settings):
+        self.account,self.key,self.settings=account,key,dict(settings)
+        self.cache=Cache(account.hass,account.entry.entry_id,key)
+        self.task=self.timer=self.expiry=None
+        self.snapshot=self.blocked=self.error=None
+        self.zone=ZoneInfo(account.hass.config.time_zone)
+
+    async def restore(self):
+        try:
+            self.zone=await self.account.worker(calendar_zone,self.settings.get("zone"),self.zone)
+            self.snapshot,self.blocked,self.error=await self.cache.load(self.settings.get("age",24),self.zone)
+        except (Failure,TimeoutError):
+            self.blocked="calendar_unreadable"
+        if self.settings.get("missing"): self.blocked="calendar_missing"
+        self.arm_expiry()
+
+    def cancel_timers(self):
+        for timer in (self.timer,self.expiry):
+            if timer: timer.cancel()
+
+    def arm_expiry(self):
+        if self.expiry: self.expiry.cancel()
+        if self.snapshot:
+            delay=(self.snapshot.valid_until-self.account.clock()).total_seconds()
+            if delay>0: self.expiry=asyncio.get_running_loop().call_later(delay,self.account.notify)
+
+    def start(self):
+        if self.account.stopped or self.account.auth: return None
+        if not self.task or self.task.done():
+            if self.timer: self.timer.cancel()
+            self.task=self.account.entry.async_create_background_task(self.account.hass,self.refresh(),"mbo refresh")
+        return self.task
+
+    async def refresh(self):
+        a=self.account
+        delay=self.settings.get("interval",15)*60
+        try:
+            if self.blocked=="calendar_unreadable": raise Failure(self.blocked)
+            snap=await fetch(a.client,self.settings,None if self.blocked else self.snapshot,self.zone,a.clock,a.worker)
+            if a.auth or a.stopped: return
+            await self.cache.save(snap)
+            self.snapshot=snap
+            self.blocked=self.error=None
+            self.arm_expiry()
+        except (Failure,TimeoutError) as exc:
+            self.error={"code":exc.code if isinstance(exc,Failure) else "timeout","time":a.clock().isoformat()}
+        finally:
+            if not a.stopped and not a.auth:
+                self.timer=asyncio.get_running_loop().call_later(delay,self.start)
+                a.notify()
