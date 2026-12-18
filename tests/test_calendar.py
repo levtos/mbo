@@ -8,6 +8,7 @@ from homeassistant.exceptions import HomeAssistantError
 
 from custom_components.mbo.calendar import MboCalendar
 from custom_components.mbo.coordinator import Calendar
+from custom_components.mbo.fetch import Worker
 from custom_components.mbo.models import Event, Snapshot
 
 
@@ -41,6 +42,7 @@ async def test_expired_after_restart(hass, clock, age, elapsed):
     account = SimpleNamespace(
         clock=lambda: clock[0],
         entry=SimpleNamespace(entry_id="restart"),
+        worker=Worker(),
         auth=False,
         hass=hass,
     )
