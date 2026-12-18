@@ -54,5 +54,65 @@
     "abort": {
       "cannot_connect": "Die Verbindung ist fehlgeschlagen."
     }
+  },
+  "entity": {
+    "sensor": {
+      "status": {
+        "state": {
+          "current": "Aktuell",
+          "empty": "Leer",
+          "degraded": "Aktuell, letzter Abruf gestört",
+          "stale": "Veraltet",
+          "unavailable": "Nicht verfügbar"
+        },
+        "state_attributes": {
+          "server_read_at": {
+            "name": "Zuletzt erfolgreich vom Server gelesen"
+          },
+          "valid_until": {
+            "name": "Gültig bis"
+          },
+          "covered_until": {
+            "name": "Abgedeckt bis"
+          },
+          "event_count": {
+            "name": "Termine"
+          },
+          "warning_count": {
+            "name": "Warnungen"
+          },
+          "last_error": {
+            "name": "Letzter Fehler"
+          },
+          "error_at": {
+            "name": "Fehlerzeitpunkt"
+          },
+          "error_uid": {
+            "name": "Betroffene UID"
+          },
+          "error_date": {
+            "name": "Betroffenes Datum"
+          }
+        }
+      },
+      "connection": {
+        "state": {
+          "connected": "Verbunden",
+          "disconnected": "Getrennt",
+          "auth_required": "Anmeldung erforderlich",
+          "pending": "Verbindung wird geprüft"
+        }
+      }
+    }
+  },
+  "issues": {
+    "calendar_missing": {
+      "title": "Kalender nicht gefunden",
+      "description": "Prüfe deine Kalenderauswahl in den MBO-Optionen."
+    },
+    "calendar_forbidden": {
+      "title": "Kalenderzugriff verweigert",
+      "description": "Prüfe die Leserechte bei Mailbox.org."
+    }
   }
 }

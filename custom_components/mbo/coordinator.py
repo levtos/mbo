@@ -6,6 +6,8 @@ from .dav import Client,Failure
 from .fetch import Worker,fetch
 from .parsing import calendar_zone
 from .store import Cache
+from .errors import LOGGER,Messages,delay_for,repair
+from datetime import timedelta
 
 def now():
     return datetime.now(UTC)
@@ -20,6 +22,36 @@ class Account:
         self.stopped=False
         self.auth=False
         self.clock=now
+        self.verbose_until=self.off_timer=self.discovery=None
+
+    def connection(self):
+        if self.auth: return "auth_required"
+        if any(c.reachable for c in self.calendars.values()): return "connected"
+        if any(c.error for c in self.calendars.values()): return "disconnected"
+        return "pending"
+
+    def verbose(self):
+        return self.verbose_until is not None and self.clock()<self.verbose_until
+
+    def set_verbose(self,enabled):
+        if self.off_timer: self.off_timer.cancel()
+        self.verbose_until=self.clock()+timedelta(hours=1) if enabled else None
+        if enabled: self.off_timer=asyncio.get_running_loop().call_later(3600,self.set_verbose,False)
+        self.notify()
+
+    async def discover(self):
+        if not self.discovery or self.discovery.done():
+            self.discovery=self.entry.async_create_background_task(self.hass,self.client.discover(),"mbo discovery")
+        return await asyncio.shield(self.discovery)
+
+    def reauth(self):
+        if not self.auth:
+            self.auth=True
+            for cal in self.calendars.values():
+                cal.cancel_timers()
+                if cal.task and cal.task is not asyncio.current_task(): cal.task.cancel()
+            self.entry.async_start_reauth(self.hass)
+            self.notify()
 
     def notify(self):
         for callback in list(self.listeners): callback()
@@ -30,6 +62,10 @@ class Account:
     async def close(self):
         self.stopped=True
         tasks=[]
+        if self.off_timer: self.off_timer.cancel()
+        if self.discovery:
+            self.discovery.cancel()
+            tasks.append(self.discovery)
         for cal in self.calendars.values():
             cal.cancel_timers()
             if cal.task and not cal.task.done():
@@ -42,6 +78,10 @@ class Calendar:
         self.account,self.key,self.settings=account,key,dict(settings)
         self.cache=Cache(account.hass,account.entry.entry_id,key)
         self.task=self.timer=self.expiry=None
+        self.messages=Messages()
+        self.attempt=0
+        self.next_try=0.0
+        self.reachable=False
         self.snapshot=self.blocked=self.error=None
         self.zone=ZoneInfo(account.hass.config.time_zone)
 
@@ -72,6 +112,7 @@ class Calendar:
 
     def start(self):
         if self.account.stopped or self.account.auth: return None
+        if asyncio.get_running_loop().time()<self.next_try: return None
         if not self.task or self.task.done():
             if self.timer: self.timer.cancel()
             self.task=self.account.entry.async_create_background_task(self.account.hass,self.refresh(),"mbo refresh")
@@ -82,14 +123,45 @@ class Calendar:
         delay=self.settings.get("interval",15)*60
         try:
             if self.blocked=="calendar_unreadable": raise Failure(self.blocked)
-            snap=await fetch(a.client,self.settings,None if self.blocked else self.snapshot,self.zone,a.clock,a.worker)
+            try:
+                snap=await fetch(a.client,self.settings,None if self.blocked else self.snapshot,self.zone,a.clock,a.worker)
+            except Failure as exc:
+                if exc.code!="calendar_missing": raise
+                self.blocked=exc.code
+                a.notify()
+                found=await a.discover()
+                if self.key not in found or found[self.key]["url"]==self.settings["url"]: raise
+                self.settings.update(found[self.key])
+                self.zone=await a.worker(calendar_zone,self.settings.get("zone"),ZoneInfo(a.hass.config.time_zone))
+                snap=await fetch(a.client,self.settings,None,self.zone,a.clock,a.worker)
             if a.auth or a.stopped: return
             await self.cache.save(snap)
             self.snapshot=snap
             self.blocked=self.error=None
             self.arm_expiry()
-        except (Failure,TimeoutError) as exc:
-            self.error={"code":exc.code if isinstance(exc,Failure) else "timeout","time":a.clock().isoformat()}
+            self.attempt=0
+            self.next_try=0.0
+            self.reachable=True
+            self.messages.success()
+            repair(self)
+            if a.verbose():
+                for event in snap.events:
+                    if not a.verbose(): break
+                    LOGGER.debug("MBO %r %r",event.summary,event.location)
+        except Exception as error:
+            exc=error if isinstance(error,Failure) else Failure("timeout" if isinstance(error,TimeoutError) else "storage_error")
+            self.reachable=exc.status is not None or exc.code in ("event_unreadable","calendar_unreadable")
+            self.error={"code":exc.code,"time":a.clock().isoformat(),"uid":exc.uid,"date":exc.date}
+            self.messages.failed(a.clock(),exc)
+            if exc.code=="auth_required": a.reauth()
+            if exc.code in ("calendar_missing","calendar_forbidden"):
+                self.blocked=exc.code
+                repair(self,exc.code)
+            delay,self.attempt=delay_for(exc,self.attempt,delay)
+            self.next_try=asyncio.get_running_loop().time()+delay if self.attempt or exc.delay else 0.0
+            if exc.code!="storage_error":
+                try: await self.cache.save(self.snapshot,self.blocked,self.error)
+                except Exception: self.messages.failed(a.clock(),Failure("storage_error"))
         finally:
             if not a.stopped and not a.auth:
                 self.timer=asyncio.get_running_loop().call_later(delay,self.start)

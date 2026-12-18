@@ -1,0 +1,84 @@
+from datetime import timedelta
+from types import SimpleNamespace
+import logging
+from unittest.mock import AsyncMock,MagicMock,patch
+import pytest
+from custom_components.mbo.coordinator import Account
+from custom_components.mbo.errors import Messages,delay_for
+from custom_components.mbo.dav import Failure,failure
+from custom_components.mbo.models import Snapshot,Event
+from custom_components.mbo.diagnostics import async_get_config_entry_diagnostics
+
+def test_backoff():
+    assert delay_for(failure(429,False,"65"),0,900)==(65,1)
+    for code in ("service_unavailable","server_error","network_error","timeout","tls_error"):
+        assert [delay_for(Failure(code),i,900)[0] for i in range(4)]==[5,30,120,900]
+
+def test_messages(caplog,clock):
+    caplog.set_level(logging.DEBUG,logger="custom_components.mbo")
+    m=Messages()
+    for _ in range(64): m.failed(clock[0],Failure("event_unreadable",uid="Private"))
+    assert len(caplog.records)==1
+    m.failed(clock[0]+timedelta(hours=1),Failure("event_unreadable"))
+    m.success()
+    m.success()
+    assert len(caplog.records)==3 and "Private" not in caplog.text
+
+@pytest.fixture
+def account(clock):
+    hass=MagicMock()
+    hass.config.time_zone="UTC"
+    entry=MagicMock(entry_id="entry",data={"username":"user","password":"Secret"},options={"calendars":{"one":{"name":"A","url":"/old"},"two":{"name":"B","url":"/other"}}})
+    a=Account(hass,entry,None)
+    entry.runtime_data=a
+    a.clock=lambda:clock[0]
+    for c in a.calendars.values():
+        c.cache=AsyncMock()
+        c.snapshot=Snapshot(clock[0],clock[0]+timedelta(days=2),clock[0],clock[0]+timedelta(days=1),None,(Event("id","rid","Private","2026-01-01","2026-01-02","Place"),),"UTC")
+    with patch("custom_components.mbo.coordinator.repair"):
+        yield a
+    for c in a.calendars.values(): c.cancel_timers()
+    if a.off_timer: a.off_timer.cancel()
+
+@pytest.mark.parametrize("code",["calendar_forbidden","calendar_missing","auth_required","event_unreadable","timeout","service_unavailable"])
+async def test_isolation(account,code):
+    c,other=account.calendars.values()
+    old=c.snapshot
+    account.discover=AsyncMock(return_value={})
+    with patch("custom_components.mbo.coordinator.fetch",side_effect=Failure(code)):
+        await c.refresh()
+    assert c.snapshot is old
+    if code=="auth_required":
+        account.reauth()
+        account.entry.async_start_reauth.assert_called_once()
+        assert other.state()=="unavailable" and not c.start()
+    else:
+        assert other.state()=="current"
+        assert c.state()==("unavailable" if code.startswith("calendar") else "degraded")
+    assert c.error["code"]==code
+
+async def test_moved(account):
+    c=account.calendars["one"]
+    account.discover=AsyncMock(return_value={"one":{"url":"/new"}})
+    with patch("custom_components.mbo.coordinator.fetch",side_effect=[Failure("calendar_missing"),c.snapshot]):
+        await c.refresh()
+    assert c.settings["url"]=="/new" and c.state()=="current"
+
+async def test_private(account,caplog,clock):
+    caplog.set_level(logging.DEBUG,logger="custom_components.mbo")
+    c=account.calendars["one"]
+    with patch("custom_components.mbo.coordinator.fetch",return_value=c.snapshot):
+        await c.refresh()
+        report=str(await async_get_config_entry_diagnostics(None,account.entry))
+        for value in ("Private","Place","Secret","/old"):
+            assert value not in report+caplog.text
+        account.set_verbose(True)
+        await c.refresh()
+        assert "Private" in caplog.text and "Place" in caplog.text and "Secret" not in caplog.text
+        caplog.clear()
+        account.set_verbose(False)
+        await c.refresh()
+        account.set_verbose(True)
+        clock[0]+=timedelta(hours=1)
+        await c.refresh()
+        assert not account.verbose() and "Private" not in caplog.text

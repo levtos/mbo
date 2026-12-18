@@ -54,5 +54,65 @@
     "abort": {
       "cannot_connect": "Connection failed."
     }
+  },
+  "entity": {
+    "sensor": {
+      "status": {
+        "state": {
+          "current": "Current",
+          "empty": "Empty",
+          "degraded": "Current, refresh failed",
+          "stale": "Stale",
+          "unavailable": "Unavailable"
+        },
+        "state_attributes": {
+          "server_read_at": {
+            "name": "Last server read"
+          },
+          "valid_until": {
+            "name": "Valid until"
+          },
+          "covered_until": {
+            "name": "Covered until"
+          },
+          "event_count": {
+            "name": "Events"
+          },
+          "warning_count": {
+            "name": "Warnings"
+          },
+          "last_error": {
+            "name": "Last error"
+          },
+          "error_at": {
+            "name": "Error time"
+          },
+          "error_uid": {
+            "name": "Affected UID"
+          },
+          "error_date": {
+            "name": "Affected date"
+          }
+        }
+      },
+      "connection": {
+        "state": {
+          "connected": "Connected",
+          "disconnected": "Disconnected",
+          "auth_required": "Sign in again",
+          "pending": "Checking connection"
+        }
+      }
+    }
+  },
+  "issues": {
+    "calendar_missing": {
+      "title": "Calendar missing",
+      "description": "Check the calendar selection in MBO options."
+    },
+    "calendar_forbidden": {
+      "title": "Calendar access denied",
+      "description": "Check read permissions at Mailbox.org."
+    }
   }
 }
