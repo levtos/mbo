@@ -54,6 +54,12 @@ class Calendar:
         if self.settings.get("missing"): self.blocked="calendar_missing"
         self.arm_expiry()
 
+    def state(self):
+        if self.account.auth or self.blocked or not self.snapshot: return "unavailable"
+        if self.account.clock()>=self.snapshot.valid_until: return "stale"
+        if self.error: return "degraded"
+        return "current" if self.snapshot.events else "empty"
+
     def cancel_timers(self):
         for timer in (self.timer,self.expiry):
             if timer: timer.cancel()
