@@ -1,6 +1,6 @@
 """Immutable published calendar data."""
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime, time, timedelta
 
 from dateutil.relativedelta import relativedelta
@@ -66,8 +66,6 @@ class Snapshot:
         return [e for e in self.events if e.overlaps(start, end, zone)]
 
     def dump(self):
-        from dataclasses import asdict
-
         data = asdict(self)
         for k in ("covered_from", "covered_until", "server_read_at", "valid_until"):
             data[k] = data[k].isoformat()

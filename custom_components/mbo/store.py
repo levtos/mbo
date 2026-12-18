@@ -1,5 +1,7 @@
 """Private, atomic HA storage per account and calendar."""
 
+from homeassistant.helpers.storage import Store
+
 from .dav import Failure
 from .models import Snapshot
 
@@ -10,8 +12,6 @@ class Cache:
         self.key = f"mbo.{entry}.{key}"
 
     def store(self):
-        from homeassistant.helpers.storage import Store
-
         return Store(self.hass, 1, self.key, private=True, atomic_writes=True)
 
     async def save(self, snapshot, blocked=None, error=None):
