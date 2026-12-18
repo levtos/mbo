@@ -126,7 +126,9 @@ async def test_private(account, caplog, clock):
         for value in ("Private", "Place", "Secret", "/old"):
             assert value not in report + caplog.text
         account.set_verbose(True)
+        previous = c.timer
         await c.refresh()
+        assert previous.cancelled()
         assert (
             "Private" in caplog.text
             and "Place" in caplog.text

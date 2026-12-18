@@ -100,7 +100,7 @@ class Flow(ConfigFlow, domain=DOMAIN):
                 )
             else:
                 return self.async_update_reload_and_abort(
-                    entry, data_updates=user_input
+                    entry, data_updates={**user_input, "auth_blocked": False}
                 )
         return self.async_show_form(
             step_id="reauth_confirm",
@@ -129,7 +129,10 @@ class Options(OptionsFlow):
             self.found = await client(self.hass, self.config_entry.data).discover()
         except Failure as exc:
             if exc.code == "auth_required":
-                self.config_entry.async_start_reauth(self.hass)
+                if hasattr(self.config_entry, "runtime_data"):
+                    self.config_entry.runtime_data.reauth()
+                else:
+                    self.config_entry.async_start_reauth(self.hass)
             return self.async_abort(reason="cannot_connect")
         names = {
             k: v["name"]

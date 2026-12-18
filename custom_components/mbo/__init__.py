@@ -24,6 +24,8 @@ async def options_changed(hass, entry):
     from .errors import repair
 
     account = entry.runtime_data
+    if account.options == entry.options:
+        return
     removed = account.calendars.keys() - entry.options["calendars"].keys()
     await account.close()
     registry = er.async_get(hass)

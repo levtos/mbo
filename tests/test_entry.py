@@ -68,5 +68,20 @@ async def test_selection(hass, enable_custom_integrations):
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"], {"calendars": ["key"]}
         )
-        assert list(result["result"].options["calendars"]) == ["key"]
+        entry = result["result"]
+        assert list(entry.options["calendars"]) == ["key"]
+        await hass.async_block_till_done()
+        found.pop("key")
+        options = await hass.config_entries.options.async_init(entry.entry_id)
+        choices = next(iter(options["data_schema"].schema.values())).config["options"]
+        assert {o["label"] for o in choices} == {"Example (−)", "Another (+)"}
+        settings = await hass.config_entries.options.async_configure(
+            options["flow_id"], {"calendars": ["new"]}
+        )
+        assert settings["step_id"] == "settings"
+        await hass.config_entries.options.async_configure(
+            settings["flow_id"], {"past": 1, "future": 25, "interval": 30, "age": 2}
+        )
+        assert list(entry.options["calendars"]) == ["new"]
+        assert entry.options["calendars"]["new"]["age"] == 2
         await hass.async_block_till_done()

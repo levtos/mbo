@@ -18,6 +18,7 @@ def now():
 class Account:
     def __init__(self, hass, entry, session):
         self.hass, self.entry = hass, entry
+        self.options = entry.options
         self.client = Client(session, entry.data["username"], entry.data["password"])
         self.worker = Worker()
         self.calendars = {
@@ -62,6 +63,10 @@ class Account:
     def reauth(self):
         if not self.auth:
             self.auth = True
+            if not self.entry.data.get("auth_blocked"):
+                self.hass.config_entries.async_update_entry(
+                    self.entry, data={**self.entry.data, "auth_blocked": True}
+                )
             for cal in self.calendars.values():
                 cal.cancel_timers()
                 if cal.task and cal.task is not asyncio.current_task():
@@ -74,6 +79,8 @@ class Account:
             callback()
 
     async def restore(self):
+        if self.entry.data.get("auth_blocked"):
+            self.reauth()
         for cal in self.calendars.values():
             await cal.restore()
 
@@ -139,9 +146,11 @@ class Calendar:
         if self.snapshot:
             delay = (self.snapshot.valid_until - self.account.clock()).total_seconds()
             if delay > 0:
-                self.expiry = asyncio.get_running_loop().call_later(
-                    delay, self.account.notify
-                )
+                self.expiry = asyncio.get_running_loop().call_later(delay, self.expire)
+
+    def expire(self):
+        self.arm_expiry()
+        self.account.notify()
 
     def start(self):
         if self.account.stopped or self.account.auth:
@@ -244,5 +253,7 @@ class Calendar:
                     self.messages.failed(a.clock(), Failure("storage_error"))
         finally:
             if not a.stopped and not a.auth:
+                if self.timer:
+                    self.timer.cancel()
                 self.timer = asyncio.get_running_loop().call_later(delay, self.start)
                 a.notify()
