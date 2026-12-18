@@ -1,10 +1,13 @@
 from datetime import UTC, datetime
 from pathlib import Path
+
 import pytest
+
 
 @pytest.fixture
 def clock():
-    return [datetime(2026,1,1,tzinfo=UTC)]
+    return [datetime(2026, 1, 1, tzinfo=UTC)]
+
 
 @pytest.fixture
 def ics():
