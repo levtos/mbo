@@ -1,13 +1,17 @@
 """Read-only Mailbox.org calendars."""
 
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+from .coordinator import Account
+from .errors import repair
+from .store import Cache
+
 PLATFORMS = ["calendar", "button", "sensor", "switch"]
 
 
 async def async_setup_entry(hass, entry):
-    from homeassistant.helpers.aiohttp_client import async_get_clientsession
-
-    from .coordinator import Account
-
     account = Account(hass, entry, async_get_clientsession(hass))
     entry.runtime_data = account
     await account.restore()
@@ -19,10 +23,6 @@ async def async_setup_entry(hass, entry):
 
 
 async def options_changed(hass, entry):
-    from homeassistant.helpers import entity_registry as er
-
-    from .errors import repair
-
     account = entry.runtime_data
     if account.options == entry.options:
         return
@@ -47,10 +47,6 @@ async def async_unload_entry(hass, entry):
 
 
 async def async_remove_entry(hass, entry):
-    from homeassistant.helpers import issue_registry as ir
-
-    from .store import Cache
-
     for key in entry.options["calendars"]:
         await Cache(hass, entry.entry_id, key).remove()
         ir.async_delete_issue(hass, "mbo", entry.entry_id + "_" + key)

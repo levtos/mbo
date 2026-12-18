@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from .dav import Client, Failure
-from .errors import LOGGER, Messages, delay_for, repair
+from .errors import LOGGER, Messages, delay_for, repair, retrying
 from .fetch import Worker, fetch
 from .parsing import calendar_zone
 from .store import Cache
@@ -121,7 +121,7 @@ class Calendar:
         self.account, self.key, self.settings = account, key, dict(settings)
         self.cache = Cache(account.hass, account.entry.entry_id, key)
         self.task = self.timer = self.expiry = None
-        self.messages = Messages()
+        self.messages = Messages(self.settings.get("name", ""))
         self.attempt = 0
         self.next_try = 0.0
         self.reachable = False
@@ -203,6 +203,7 @@ class Calendar:
             if self.key not in found or found[self.key]["url"] == self.settings["url"]:
                 raise
             self.settings.update(found[self.key])
+            self.messages.name = self.settings.get("name", "")
             self.zone = await a.worker(
                 calendar_zone,
                 self.settings.get("zone"),
@@ -245,7 +246,7 @@ class Calendar:
                 "uid": exc.uid,
                 "date": exc.date,
             }
-            self.messages.failed(a.clock(), exc)
+            self.messages.failed(a.clock(), exc, retrying(exc, self.attempt))
             if exc.code == "auth_required":
                 a.reauth()
             if exc.code in ("calendar_missing", "calendar_forbidden"):

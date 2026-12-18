@@ -171,3 +171,68 @@ async def test_private(account, caplog, clock):
         clock[0] += timedelta(hours=1)
         await c.refresh()
         assert not account.verbose() and "Private" not in caplog.text
+
+
+def warnings(caplog):
+    return [r for r in caplog.records if r.levelno >= logging.WARNING]
+
+
+def infos(caplog):
+    return [r for r in caplog.records if r.levelno == logging.INFO]
+
+
+async def test_single_retryable_failure_is_quiet(account, caplog):
+    caplog.set_level(logging.DEBUG, logger="custom_components.mbo")
+    c = account.calendars["one"]
+    with patch(
+        "custom_components.mbo.coordinator.fetch",
+        side_effect=[Failure("server_error", 500), c.snapshot],
+    ):
+        await c.refresh()
+        await c.refresh()
+    assert not warnings(caplog) and not infos(caplog)
+    assert "MBO A: server_error HTTP=500 count=1" in caplog.text
+    assert c.attempt == 0 and c.error is None
+
+
+async def test_persistent_failure_warns_once_with_name(account, caplog, clock):
+    caplog.set_level(logging.DEBUG, logger="custom_components.mbo")
+    c = account.calendars["one"]
+    failing = Failure("server_error", 500)
+    with patch(
+        "custom_components.mbo.coordinator.fetch",
+        side_effect=[failing] * 7 + [c.snapshot],
+    ):
+        for _ in range(3):
+            await c.refresh()
+        assert not warnings(caplog)
+        await c.refresh()
+        assert [r.getMessage() for r in warnings(caplog)] == [
+            "MBO A: server_error HTTP=500 count=4"
+        ]
+        for _ in range(2):
+            await c.refresh()
+        assert len(warnings(caplog)) == 1
+        clock[0] += timedelta(hours=1)
+        await c.refresh()
+        assert [r.getMessage() for r in warnings(caplog)][1:] == [
+            "MBO A: server_error HTTP=500 count=3"
+        ]
+        await c.refresh()
+    assert [r.getMessage() for r in infos(caplog)] == ["MBO A: recovered"]
+    for private in ("Private", "Place", "/old"):
+        assert private not in caplog.text
+    assert "MBO B" not in caplog.text
+
+
+async def test_no_retry_failure_warns_immediately(account, caplog):
+    caplog.set_level(logging.DEBUG, logger="custom_components.mbo")
+    c = account.calendars["two"]
+    with patch(
+        "custom_components.mbo.coordinator.fetch",
+        side_effect=Failure("auth_required", 401),
+    ):
+        await c.refresh()
+    assert [r.getMessage() for r in warnings(caplog)] == [
+        "MBO B: auth_required HTTP=401 count=1"
+    ]
