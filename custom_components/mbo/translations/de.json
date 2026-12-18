@@ -1,0 +1,58 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "MBO",
+        "description": "Verwende ein Anwendungspasswort nur für CalDAV.",
+        "data": {
+          "username": "Mailbox.org-Adresse",
+          "password": "Passwort"
+        }
+      },
+      "select": {
+        "title": "Wähle deine Kalender",
+        "data": {
+          "calendars": "Kalender"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Melde dich erneut an",
+        "description": "Verwende ein Anwendungspasswort nur für CalDAV.",
+        "data": {
+          "password": "Passwort"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Die Verbindung ist fehlgeschlagen.",
+      "invalid_auth": "Prüfe deine Anmeldedaten.",
+      "no_calendars": "Keine Kalender gefunden."
+    },
+    "abort": {
+      "already_configured": "Das Konto ist bereits eingerichtet.",
+      "reauth_successful": "Du bist wieder angemeldet."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "description": "Plus bedeutet neu, Minus bedeutet nicht mehr gefunden.",
+        "data": {
+          "calendars": "Kalender"
+        }
+      },
+      "settings": {
+        "description": "{calendar}",
+        "data": {
+          "past": "Monate zurück",
+          "future": "Monate voraus",
+          "interval": "Neu lesen alle (Minuten)",
+          "age": "Ohne neuen Abruf gültig für (Stunden)"
+        }
+      }
+    },
+    "abort": {
+      "cannot_connect": "Die Verbindung ist fehlgeschlagen."
+    }
+  }
+}
